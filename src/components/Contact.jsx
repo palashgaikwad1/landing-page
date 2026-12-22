@@ -1,14 +1,32 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { brand } from '../data/content'
 import Reveal from './Reveal'
 import TypeHeadline from './TypeHeadline'
 
-const budgets = [
-  { value: '5-15', label: '$5k – $15k' },
-  { value: '15-40', label: '$15k – $40k' },
-  { value: '40-100', label: '$40k – $100k' },
-  { value: '100+', label: '$100k+' },
+const services = [
+  'Web Development',
+  'Mobile App Development',
+  'UI/UX Design',
+  'AI & Automation',
+  'Cloud & DevOps',
+  'Other',
 ]
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const PHONE_RE = /^[+\d][\d\s().-]{6,28}$/
+
+function validate(v) {
+  const e = {}
+  if (v.name.trim().length < 2) e.name = 'Please enter your full name.'
+  if (!EMAIL_RE.test(v.email.trim())) e.email = 'Please enter a valid email address.'
+  if (!PHONE_RE.test(v.phone.trim())) e.phone = 'Please enter a valid phone number.'
+  if (v.company.trim().length < 2) e.company = 'Please enter your company name.'
+  if (!v.service) e.service = 'Please select a service.'
+  if (v.message.trim().length < 10) e.message = 'Please tell us a little more (at least 10 characters).'
+  return e
+}
+
+const emptyValues = { name: '', email: '', phone: '', company: '', service: '', message: '' }
 
 const nextSteps = [
   'Share a short brief',
@@ -20,7 +38,54 @@ const fieldClass =
   'w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-sm text-white outline-none transition duration-200 placeholder:text-white/30 hover:border-white/20 focus:border-teal-brand/60 focus:bg-white/[0.06] focus:ring-2 focus:ring-teal-brand/15'
 
 export default function Contact() {
-  const [budget, setBudget] = useState('')
+  const [values, setValues] = useState(emptyValues)
+  const [errors, setErrors] = useState({})
+  const [status, setStatus] = useState('idle') // idle | submitting | success | error
+  const [serverError, setServerError] = useState('')
+  const startedAt = useRef(Date.now())
+
+  const setField = (name, value) => {
+    setValues((prev) => ({ ...prev, [name]: value }))
+    setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
+  }
+
+  const onChange = (e) => setField(e.target.name, e.target.value)
+
+  async function onSubmit(e) {
+    e.preventDefault()
+    if (status === 'submitting') return
+    const found = validate(values)
+    setErrors(found)
+    if (Object.keys(found).length) return
+
+    setStatus('submitting')
+    setServerError('')
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...values,
+          website: e.currentTarget.elements.website.value,
+          elapsedMs: Date.now() - startedAt.current,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.ok) {
+        setValues(emptyValues)
+        setStatus('success')
+        return
+      }
+      if (data.errors) setErrors(data.errors)
+      setServerError(data.error || 'Something went wrong. Please try again.')
+      setStatus('error')
+    } catch {
+      setServerError('Network error. Please check your connection and try again.')
+      setStatus('error')
+    }
+  }
+
+  const submitting = status === 'submitting'
 
   return (
     <section
@@ -123,8 +188,15 @@ export default function Contact() {
           <Reveal delay={120} variant="scaleIn">
             <form
               className="rounded-[1.75rem] border border-white/10 bg-[#0a0a0a] p-6 shadow-[0_40px_100px_rgba(0,0,0,0.55)] sm:p-8 lg:p-9"
-              onSubmit={(e) => e.preventDefault()}
+              onSubmit={onSubmit}
+              noValidate
             >
+              <div className="absolute -left-[9999px] h-0 w-0 overflow-hidden" aria-hidden>
+                <label>
+                  Website
+                  <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+                </label>
+              </div>
               <div className="mb-8 flex items-start justify-between gap-4">
                 <div>
                   <p className="text-lg font-semibold tracking-tight text-white">Project brief</p>
@@ -136,64 +208,93 @@ export default function Contact() {
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Name">
-                  <input type="text" name="name" autoComplete="name" placeholder="Alex Rivera" className={fieldClass} />
+                <Field label="Full name" error={errors.name}>
+                  <input type="text" name="name" value={values.name} onChange={onChange} maxLength={100} autoComplete="name" placeholder="Alex Rivera" aria-invalid={!!errors.name} className={fieldClass} />
                 </Field>
-                <Field label="Work email">
-                  <input type="email" name="email" autoComplete="email" placeholder="alex@company.com" className={fieldClass} />
+                <Field label="Business email" error={errors.email}>
+                  <input type="email" name="email" value={values.email} onChange={onChange} maxLength={254} autoComplete="email" placeholder="alex@company.com" aria-invalid={!!errors.email} className={fieldClass} />
                 </Field>
-                <Field label="Phone">
-                  <input type="tel" name="phone" autoComplete="tel" placeholder="+1 555 000 0000" className={fieldClass} />
+                <Field label="Phone" error={errors.phone}>
+                  <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={30} autoComplete="tel" placeholder="+1 555 000 0000" aria-invalid={!!errors.phone} className={fieldClass} />
                 </Field>
-                <Field label="Company">
-                  <input type="text" name="company" autoComplete="organization" placeholder="Acme Inc." className={fieldClass} />
+                <Field label="Company" error={errors.company}>
+                  <input type="text" name="company" value={values.company} onChange={onChange} maxLength={120} autoComplete="organization" placeholder="Acme Inc." aria-invalid={!!errors.company} className={fieldClass} />
                 </Field>
               </div>
 
               <fieldset className="mt-5">
                 <legend className="mb-3 text-xs font-medium uppercase tracking-[0.14em] text-white/50">
-                  Project budget
+                  Service interested in
                 </legend>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {budgets.map((b) => {
-                    const selected = budget === b.value
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {services.map((s) => {
+                    const selected = values.service === s
                     return (
                       <button
-                        key={b.value}
+                        key={s}
                         type="button"
-                        onClick={() => setBudget(b.value)}
+                        aria-pressed={selected}
+                        onClick={() => setField('service', s)}
                         className={`rounded-xl border px-3 py-3 text-xs font-medium transition duration-200 sm:text-[13px] ${
                           selected
                             ? 'border-teal-brand/60 bg-teal-brand/15 text-teal-brand'
                             : 'border-white/10 bg-white/[0.03] text-white/65 hover:border-white/25 hover:text-white active:scale-[0.98]'
                         }`}
                       >
-                        {b.label}
+                        {s}
                       </button>
                     )
                   })}
                 </div>
-                <input type="hidden" name="budget" value={budget} />
+                {errors.service && <p role="alert" className="mt-2 text-xs text-red-400">{errors.service}</p>}
               </fieldset>
 
-              <Field label="What are you looking to build?" className="mt-5">
+              <Field label="What are you looking to build?" className="mt-5" error={errors.message}>
                 <textarea
-                  name="details"
+                  name="message"
+                  value={values.message}
+                  onChange={onChange}
+                  maxLength={4000}
                   rows={4}
                   placeholder="Product type, timeline, goals, anything useful…"
+                  aria-invalid={!!errors.message}
                   className={`${fieldClass} resize-none`}
                 />
               </Field>
 
               <button
                 type="submit"
-                className="btn-premium mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-teal-brand to-[#5eefed] px-6 py-4 text-sm font-semibold text-black shadow-[0_14px_40px_rgba(0,212,210,0.22)] hover:shadow-[0_18px_48px_rgba(0,212,210,0.32)]"
+                disabled={submitting}
+                aria-busy={submitting}
+                className="btn-premium mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-teal-brand to-[#5eefed] px-6 py-4 text-sm font-semibold text-black shadow-[0_14px_40px_rgba(0,212,210,0.22)] hover:shadow-[0_18px_48px_rgba(0,212,210,0.32)] disabled:cursor-not-allowed disabled:opacity-70"
               >
-                Send project brief
-                <span className="btn-arrow" aria-hidden>
-                  ↗
-                </span>
+                {submitting ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/30 border-t-black" aria-hidden />
+                    Sending…
+                  </>
+                ) : (
+                  <>
+                    Send project brief
+                    <span className="btn-arrow" aria-hidden>
+                      ↗
+                    </span>
+                  </>
+                )}
               </button>
+
+              <div aria-live="polite">
+                {status === 'success' && (
+                  <p role="status" className="mt-4 rounded-xl border border-teal-brand/30 bg-teal-brand/10 px-4 py-3 text-sm text-teal-brand">
+                    Thank you! Your brief has been received. We&apos;ll reply within 1 business day.
+                  </p>
+                )}
+                {status === 'error' && (
+                  <p role="alert" className="mt-4 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-300">
+                    {serverError}
+                  </p>
+                )}
+              </div>
 
               <p className="mt-4 text-center text-xs leading-relaxed text-white/35">
                 No spam. We only use this to respond about your project.
@@ -206,13 +307,14 @@ export default function Contact() {
   )
 }
 
-function Field({ label, children, className = '' }) {
+function Field({ label, children, className = '', error }) {
   return (
     <label className={`block ${className}`}>
       <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-white/50">
         {label}
       </span>
       {children}
+      {error && <span role="alert" className="mt-2 block text-xs text-red-400">{error}</span>}
     </label>
   )
 }
