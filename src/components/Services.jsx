@@ -46,12 +46,12 @@ export default function Services() {
                   {s.desc}
                 </p>
 
-                <span
+                {/* <span
                   className="service-arrow hidden justify-self-end text-lg text-white sm:block"
                   aria-hidden
                 >
                   ↗
-                </span>
+                </span> */}
               </a>
             </Reveal>
           ))}
