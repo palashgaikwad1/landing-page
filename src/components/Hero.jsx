@@ -27,10 +27,10 @@ export default function Hero() {
         <div className="hero-v1-content flex w-full flex-col items-center">
           <div className="hero-v1-text-veil" aria-hidden />
           <div className="hero-stagger hero-badge-wrap">
-            <div className="hero-badge">
+            {/* <div className="hero-badge">
               <span className="hero-badge-dot" aria-hidden />
               <span className="hero-badge-text">Introducing AI product engineering</span>
-            </div>
+            </div> */}
           </div>
 
           <TypeHeadline
