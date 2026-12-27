@@ -21,14 +21,14 @@ const PHONE_LENGTHS = {
   '+971': [9, 9], '+65': [8, 8], '+49': [7, 12], '+33': [9, 9],
 }
 const COUNTRIES = [
-  { code: '+91', label: '🇮🇳 +91 India' },
-  { code: '+1', label: '🇺🇸 +1 United States / Canada' },
-  { code: '+44', label: '🇬🇧 +44 United Kingdom' },
-  { code: '+61', label: '🇦🇺 +61 Australia' },
-  { code: '+971', label: '🇦🇪 +971 UAE' },
-  { code: '+65', label: '🇸🇬 +65 Singapore' },
-  { code: '+49', label: '🇩🇪 +49 Germany' },
-  { code: '+33', label: '🇫🇷 +33 France' },
+  { code: '+91', label: 'India (+91)' },
+  { code: '+1', label: 'United States / Canada (+1)' },
+  { code: '+44', label: 'United Kingdom (+44)' },
+  { code: '+61', label: 'Australia (+61)' },
+  { code: '+971', label: 'UAE (+971)' },
+  { code: '+65', label: 'Singapore (+65)' },
+  { code: '+49', label: 'Germany (+49)' },
+  { code: '+33', label: 'France (+33)' },
 ]
 
 function validate(v) {
@@ -238,19 +238,24 @@ export default function Contact() {
                   <input type="email" name="email" value={values.email} onChange={onChange} maxLength={254} autoComplete="email" placeholder="alex@company.com" aria-invalid={!!errors.email} className={fieldClass} />
                 </Field>
                 <Field label="Phone" error={errors.phone}>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <select
-                      name="phoneCode"
-                      value={values.phoneCode}
-                      onChange={onChange}
-                      aria-label="Country calling code"
-                      className={`${fieldClass} !w-full shrink-0 px-2 sm:!w-32`}
-                    >
-                      {COUNTRIES.map(({ code, label }) => (
-                        <option key={code} value={code} className="bg-neutral-900 text-white">{label}</option>
-                      ))}
-                    </select>
-                    <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={20} autoComplete="tel-national" placeholder="555 000 0000" aria-label="Phone number" aria-invalid={!!errors.phone} className={`${fieldClass} !w-full min-w-0 sm:!w-auto sm:flex-1`} />
+                  <div className="flex w-full min-w-0 items-stretch gap-2">
+                    <div className="relative w-28 shrink-0">
+                      <select
+                        name="phoneCode"
+                        value={values.phoneCode}
+                        onChange={onChange}
+                        aria-label="Country calling code"
+                        className={`${fieldClass} !w-28 px-3 pr-7 !text-transparent`}
+                      >
+                        {COUNTRIES.map(({ code, label }) => (
+                          <option key={code} value={code} className="bg-neutral-900 text-white">{label}</option>
+                        ))}
+                      </select>
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-sm text-white">
+                        {values.phoneCode}
+                      </span>
+                    </div>
+                    <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={20} autoComplete="tel-national" placeholder="555 000 0000" aria-label="Phone number" aria-invalid={!!errors.phone} className={`${fieldClass} !w-0 min-w-0 flex-1`} />
                   </div>
                 </Field>
                 <Field label="Company" error={errors.company}>
