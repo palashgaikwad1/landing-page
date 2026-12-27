@@ -1,29 +1,9 @@
 import { createHash } from 'node:crypto'
+import { cleanContactValue, validateContact } from '../src/lib/contact-validation.js'
 
-const SERVICES = [
-  'Web Development',
-  'Mobile App Development',
-  'UI/UX Design',
-  'AI & Automation',
-  'Cloud & DevOps',
-  'Other',
-]
-
-const LIMITS = { name: 100, email: 254, phone: 30, company: 120, message: 4000 }
-const PHONE_LENGTHS = { '+91': [10, 10], '+1': [10, 10], '+44': [9, 10], '+61': [9, 10], '+971': [9, 9], '+65': [8, 8], '+49': [7, 12], '+33': [9, 9] }
-const NAME_RE = /^[\p{L}\p{M}]+(?:[ '\u2019.-][\p{L}\p{M}]+)*$/u
-const COMPANY_RE = /^[\p{L}\p{M}][\p{L}\p{M}\s&.,()\u2019/'-]*$/u
-const PHONE_LOCAL_RE = /^[\d\s().-]+$/
 const RATE_LIMIT_MAX = 3
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const MIN_FILL_TIME_MS = 2000
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
-const clean = (value) =>
-  typeof value === 'string'
-    ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
-    : ''
 
 const escapeHtml = (value) =>
   String(value)
@@ -32,39 +12,6 @@ const escapeHtml = (value) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
-
-function validate(body) {
-  const name = clean(body.name)
-  const email = clean(body.email).toLowerCase()
-  const localPhone = clean(body.phone)
-  const phoneCode = clean(body.phoneCode)
-  const company = clean(body.company)
-  const data = {
-    name,
-    email,
-    phone: `${phoneCode} ${localPhone}`,
-    company,
-    service: clean(body.service),
-    message: clean(body.message),
-  }
-  const errors = {}
-  const localDigits = localPhone.replace(/\D/g, '')
-  const internationalDigits = `${phoneCode}${localPhone}`.replace(/\D/g, '')
-
-  if (name.length < 2 || name.length > LIMITS.name || !NAME_RE.test(name)) errors.name = 'Use letters, spaces, hyphens, apostrophes, or periods only.'
-  if (!EMAIL_RE.test(email) || email.length > LIMITS.email) errors.email = 'Please enter a valid email address.'
-  const [minPhoneLength, maxPhoneLength] = PHONE_LENGTHS[phoneCode] || [Number.POSITIVE_INFINITY, 0]
-  if (!PHONE_LOCAL_RE.test(localPhone) || localDigits.length < minPhoneLength || localDigits.length > maxPhoneLength || internationalDigits.length > 15) {
-    errors.phone = 'Please enter a valid phone number for the selected country code.'
-  }
-  if (company.length < 2 || company.length > LIMITS.company || !COMPANY_RE.test(company)) errors.company = 'Use company text only; numbers are not allowed.'
-  if (!SERVICES.includes(data.service)) errors.service = 'Please select a service.'
-  if (data.message.length < 10 || data.message.length > LIMITS.message) {
-    errors.message = 'Please tell us a little more (at least 10 characters).'
-  }
-
-  return { data, errors }
-}
 
 function clientIpHash(req) {
   const forwarded = req.headers['x-forwarded-for']
@@ -223,16 +170,16 @@ export default async function handler(req, res) {
     return res.status(400).json({ ok: false, error: 'Invalid request.' })
   }
 
-  // Honeypot and minimum fill-time: bots get a fake success so they do not adapt.
-  const filledTooFast = Number(body.elapsedMs) < MIN_FILL_TIME_MS
-  if (clean(body.website) || filledTooFast) {
-    return res.status(200).json({ ok: true })
-  }
+  // Keep the honeypot indistinguishable from a successful submission.
+  if (cleanContactValue(body.website)) return res.status(200).json({ ok: true })
 
-  const { data, errors } = validate(body)
+  const { data, errors } = validateContact(body)
   if (Object.keys(errors).length) {
     return res.status(422).json({ ok: false, error: 'Please fix the highlighted fields.', errors })
   }
+
+  // Only valid, unusually fast submissions receive the anti-bot fake success.
+  if (Number(body.elapsedMs) < MIN_FILL_TIME_MS) return res.status(200).json({ ok: true })
 
   const ipHash = clientIpHash(req)
 
