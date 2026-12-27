@@ -1,26 +1,9 @@
 import { createHash } from 'node:crypto'
+import { cleanContactValue, validateContact } from '../src/lib/contact-validation.js'
 
-const SERVICES = [
-  'Web Development',
-  'Mobile App Development',
-  'UI/UX Design',
-  'AI & Automation',
-  'Cloud & DevOps',
-  'Other',
-]
-
-const LIMITS = { name: 100, email: 254, phone: 30, company: 120, message: 4000 }
 const RATE_LIMIT_MAX = 3
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const MIN_FILL_TIME_MS = 2000
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const PHONE_RE = /^[+\d][\d\s().-]{6,28}$/
-
-const clean = (value) =>
-  typeof value === 'string'
-    ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
-    : ''
 
 const escapeHtml = (value) =>
   String(value)
@@ -29,29 +12,6 @@ const escapeHtml = (value) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
-
-function validate(body) {
-  const data = {
-    name: clean(body.name),
-    email: clean(body.email).toLowerCase(),
-    phone: clean(body.phone),
-    company: clean(body.company),
-    service: clean(body.service),
-    message: clean(body.message),
-  }
-  const errors = {}
-
-  if (data.name.length < 2 || data.name.length > LIMITS.name) errors.name = 'Please enter your full name.'
-  if (!EMAIL_RE.test(data.email) || data.email.length > LIMITS.email) errors.email = 'Please enter a valid email address.'
-  if (!PHONE_RE.test(data.phone)) errors.phone = 'Please enter a valid phone number.'
-  if (data.company.length < 2 || data.company.length > LIMITS.company) errors.company = 'Please enter your company name.'
-  if (!SERVICES.includes(data.service)) errors.service = 'Please select a service.'
-  if (data.message.length < 10 || data.message.length > LIMITS.message) {
-    errors.message = 'Please tell us a little more (at least 10 characters).'
-  }
-
-  return { data, errors }
-}
 
 function clientIpHash(req) {
   const forwarded = req.headers['x-forwarded-for']
@@ -210,16 +170,16 @@ export default async function handler(req, res) {
     return res.status(400).json({ ok: false, error: 'Invalid request.' })
   }
 
-  // Honeypot and minimum fill-time: bots get a fake success so they do not adapt.
-  const filledTooFast = Number(body.elapsedMs) < MIN_FILL_TIME_MS
-  if (clean(body.website) || filledTooFast) {
-    return res.status(200).json({ ok: true })
-  }
+  // Keep the honeypot indistinguishable from a successful submission.
+  if (cleanContactValue(body.website)) return res.status(200).json({ ok: true })
 
-  const { data, errors } = validate(body)
+  const { data, errors } = validateContact(body)
   if (Object.keys(errors).length) {
     return res.status(422).json({ ok: false, error: 'Please fix the highlighted fields.', errors })
   }
+
+  // Only valid, unusually fast submissions receive the anti-bot fake success.
+  if (Number(body.elapsedMs) < MIN_FILL_TIME_MS) return res.status(200).json({ ok: true })
 
   const ipHash = clientIpHash(req)
 

@@ -2,31 +2,20 @@ import { useRef, useState } from 'react'
 import { brand } from '../data/content'
 import Reveal from './Reveal'
 import TypeHeadline from './TypeHeadline'
+import { SERVICES as services, validateContact, validateContactField } from '../lib/contact-validation'
 
-const services = [
-  'Web Development',
-  'Mobile App Development',
-  'UI/UX Design',
-  'AI & Automation',
-  'Cloud & DevOps',
-  'Other',
+const COUNTRIES = [
+  { code: '+91', label: 'India (+91)' },
+  { code: '+1', label: 'United States / Canada (+1)' },
+  { code: '+44', label: 'United Kingdom (+44)' },
+  { code: '+61', label: 'Australia (+61)' },
+  { code: '+971', label: 'UAE (+971)' },
+  { code: '+65', label: 'Singapore (+65)' },
+  { code: '+49', label: 'Germany (+49)' },
+  { code: '+33', label: 'France (+33)' },
 ]
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const PHONE_RE = /^[+\d][\d\s().-]{6,28}$/
-
-function validate(v) {
-  const e = {}
-  if (v.name.trim().length < 2) e.name = 'Please enter your full name.'
-  if (!EMAIL_RE.test(v.email.trim())) e.email = 'Please enter a valid email address.'
-  if (!PHONE_RE.test(v.phone.trim())) e.phone = 'Please enter a valid phone number.'
-  if (v.company.trim().length < 2) e.company = 'Please enter your company name.'
-  if (!v.service) e.service = 'Please select a service.'
-  if (v.message.trim().length < 10) e.message = 'Please tell us a little more (at least 10 characters).'
-  return e
-}
-
-const emptyValues = { name: '', email: '', phone: '', company: '', service: '', message: '' }
+const emptyValues = { name: '', email: '', phoneCode: '+91', phone: '', company: '', service: '', message: '' }
 
 const nextSteps = [
   'Share a short brief',
@@ -35,26 +24,51 @@ const nextSteps = [
 ]
 
 const fieldClass =
-  'w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-sm text-white outline-none transition duration-200 placeholder:text-white/30 hover:border-white/20 focus:border-teal-brand/60 focus:bg-white/[0.06] focus:ring-2 focus:ring-teal-brand/15'
+  'w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-sm text-white outline-none transition duration-200 placeholder:text-white/30 hover:border-white/20 focus:border-teal-brand/60 focus:bg-white/[0.06] focus:ring-2 focus:ring-teal-brand/15 aria-[invalid=true]:border-red-400/60 aria-[invalid=true]:focus:border-red-400 aria-[invalid=true]:focus:ring-red-400/15'
 
 export default function Contact() {
   const [values, setValues] = useState(emptyValues)
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState('idle') // idle | submitting | success | error
   const [serverError, setServerError] = useState('')
-  const startedAt = useRef(Date.now())
+  const startedAt = useRef(null)
 
   const setField = (name, value) => {
-    setValues((prev) => ({ ...prev, [name]: value }))
-    setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
+    if (startedAt.current === null) startedAt.current = Date.now()
+    if (status === 'error') {
+      setStatus('idle')
+      setServerError('')
+    }
+    const nextValues = { ...values, [name]: value }
+    setValues(nextValues)
+    const errorField = name === 'phoneCode' ? 'phone' : name
+    setErrors((previous) => {
+      if (!previous[errorField]) return previous
+      const nextErrors = { ...previous }
+      const fieldError = validateContactField(errorField, nextValues)
+      if (fieldError) nextErrors[errorField] = fieldError
+      else delete nextErrors[errorField]
+      return nextErrors
+    })
   }
 
   const onChange = (e) => setField(e.target.name, e.target.value)
 
+  const onBlur = (e) => {
+    const errorField = e.target.name === 'phoneCode' ? 'phone' : e.target.name
+    const fieldError = validateContactField(errorField, values)
+    setErrors((previous) => {
+      const nextErrors = { ...previous }
+      if (fieldError) nextErrors[errorField] = fieldError
+      else delete nextErrors[errorField]
+      return nextErrors
+    })
+  }
+
   async function onSubmit(e) {
     e.preventDefault()
     if (status === 'submitting') return
-    const found = validate(values)
+    const { errors: found } = validateContact(values)
     setErrors(found)
     if (Object.keys(found).length) return
 
@@ -67,7 +81,7 @@ export default function Contact() {
         body: JSON.stringify({
           ...values,
           website: e.currentTarget.elements.website.value,
-          elapsedMs: Date.now() - startedAt.current,
+          elapsedMs: startedAt.current ? Date.now() - startedAt.current : 0,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -209,16 +223,36 @@ export default function Contact() {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Full name" error={errors.name}>
-                  <input type="text" name="name" value={values.name} onChange={onChange} maxLength={100} autoComplete="name" placeholder="Alex Rivera" aria-invalid={!!errors.name} className={fieldClass} />
+                  <input type="text" name="name" value={values.name} onChange={onChange} onBlur={onBlur} maxLength={100} autoComplete="name" placeholder="Alex Rivera" aria-invalid={!!errors.name} className={fieldClass} />
                 </Field>
-                <Field label="Business email" error={errors.email}>
-                  <input type="email" name="email" value={values.email} onChange={onChange} maxLength={254} autoComplete="email" placeholder="alex@company.com" aria-invalid={!!errors.email} className={fieldClass} />
+                <Field label="Email" error={errors.email}>
+                  <input type="email" name="email" value={values.email} onChange={onChange} onBlur={onBlur} maxLength={254} autoComplete="email" placeholder="alex@company.com" aria-invalid={!!errors.email} className={fieldClass} />
                 </Field>
-                <Field label="Phone" error={errors.phone}>
-                  <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={30} autoComplete="tel" placeholder="+1 555 000 0000" aria-invalid={!!errors.phone} className={fieldClass} />
+                <Field label="Phone" className="sm:col-span-2" error={errors.phone}>
+                  <div className="flex w-full min-w-0 items-stretch gap-2">
+                    <div className="relative w-28 shrink-0">
+                      <select
+                        name="phoneCode"
+                        value={values.phoneCode}
+                        onChange={onChange}
+                        onBlur={onBlur}
+                        aria-label="Country calling code"
+                        aria-invalid={!!errors.phone}
+                        className={`${fieldClass} !w-28 px-3 pr-7 !text-transparent`}
+                      >
+                        {COUNTRIES.map(({ code }) => (
+                          <option key={code} value={code} className="bg-neutral-900 text-white">{code}</option>
+                        ))}
+                      </select>
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-sm text-white">
+                        {values.phoneCode}
+                      </span>
+                    </div>
+                    <input type="tel" name="phone" value={values.phone} onChange={onChange} onBlur={onBlur} maxLength={30} autoComplete="tel-national" placeholder="555 000 0000" aria-label="Phone number" aria-invalid={!!errors.phone} className={`${fieldClass} !w-0 min-w-0 flex-1`} />
+                  </div>
                 </Field>
-                <Field label="Company" error={errors.company}>
-                  <input type="text" name="company" value={values.company} onChange={onChange} maxLength={120} autoComplete="organization" placeholder="Acme Inc." aria-invalid={!!errors.company} className={fieldClass} />
+                <Field label="Company" className="sm:col-span-2" error={errors.company}>
+                  <input type="text" name="company" value={values.company} onChange={onChange} onBlur={onBlur} maxLength={120} autoComplete="organization" placeholder="Acme Inc." aria-invalid={!!errors.company} className={fieldClass} />
                 </Field>
               </div>
 
@@ -254,6 +288,7 @@ export default function Contact() {
                   name="message"
                   value={values.message}
                   onChange={onChange}
+                  onBlur={onBlur}
                   maxLength={4000}
                   rows={4}
                   placeholder="Product type, timeline, goals, anything useful…"
