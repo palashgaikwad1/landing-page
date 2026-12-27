@@ -10,12 +10,15 @@ const SERVICES = [
 ]
 
 const LIMITS = { name: 100, email: 254, phone: 30, company: 120, message: 4000 }
+const PHONE_LENGTHS = { '+91': [10, 10], '+1': [10, 10], '+44': [9, 10], '+61': [9, 10], '+971': [9, 9], '+65': [8, 8], '+49': [7, 12], '+33': [9, 9] }
+const NAME_RE = /^[\p{L}\p{M}]+(?:[ '\u2019.-][\p{L}\p{M}]+)*$/u
+const COMPANY_RE = /^[\p{L}\p{M}][\p{L}\p{M}\s&.,()\u2019/'-]*$/u
+const PHONE_LOCAL_RE = /^[\d\s().-]+$/
 const RATE_LIMIT_MAX = 3
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 const MIN_FILL_TIME_MS = 2000
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const PHONE_RE = /^[+\d][\d\s().-]{6,28}$/
 
 const clean = (value) =>
   typeof value === 'string'
@@ -31,20 +34,30 @@ const escapeHtml = (value) =>
     .replace(/'/g, '&#39;')
 
 function validate(body) {
+  const name = clean(body.name)
+  const email = clean(body.email).toLowerCase()
+  const localPhone = clean(body.phone)
+  const phoneCode = clean(body.phoneCode)
+  const company = clean(body.company)
   const data = {
-    name: clean(body.name),
-    email: clean(body.email).toLowerCase(),
-    phone: clean(body.phone),
-    company: clean(body.company),
+    name,
+    email,
+    phone: `${phoneCode} ${localPhone}`,
+    company,
     service: clean(body.service),
     message: clean(body.message),
   }
   const errors = {}
+  const localDigits = localPhone.replace(/\D/g, '')
+  const internationalDigits = `${phoneCode}${localPhone}`.replace(/\D/g, '')
 
-  if (data.name.length < 2 || data.name.length > LIMITS.name) errors.name = 'Please enter your full name.'
-  if (!EMAIL_RE.test(data.email) || data.email.length > LIMITS.email) errors.email = 'Please enter a valid email address.'
-  if (!PHONE_RE.test(data.phone)) errors.phone = 'Please enter a valid phone number.'
-  if (data.company.length < 2 || data.company.length > LIMITS.company) errors.company = 'Please enter your company name.'
+  if (name.length < 2 || name.length > LIMITS.name || !NAME_RE.test(name)) errors.name = 'Use letters, spaces, hyphens, apostrophes, or periods only.'
+  if (!EMAIL_RE.test(email) || email.length > LIMITS.email) errors.email = 'Please enter a valid email address.'
+  const [minPhoneLength, maxPhoneLength] = PHONE_LENGTHS[phoneCode] || [Number.POSITIVE_INFINITY, 0]
+  if (!PHONE_LOCAL_RE.test(localPhone) || localDigits.length < minPhoneLength || localDigits.length > maxPhoneLength || internationalDigits.length > 15) {
+    errors.phone = 'Please enter a valid phone number for the selected country code.'
+  }
+  if (company.length < 2 || company.length > LIMITS.company || !COMPANY_RE.test(company)) errors.company = 'Use company text only; numbers are not allowed.'
   if (!SERVICES.includes(data.service)) errors.service = 'Please select a service.'
   if (data.message.length < 10 || data.message.length > LIMITS.message) {
     errors.message = 'Please tell us a little more (at least 10 characters).'

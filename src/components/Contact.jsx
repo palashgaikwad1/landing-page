@@ -13,20 +13,41 @@ const services = [
 ]
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const PHONE_RE = /^[+\d][\d\s().-]{6,28}$/
+const NAME_RE = /^[\p{L}\p{M}]+(?:[ '\u2019.-][\p{L}\p{M}]+)*$/u
+const COMPANY_RE = /^[\p{L}\p{M}][\p{L}\p{M}\s&.,()\u2019/'-]*$/u
+const PHONE_LOCAL_RE = /^[\d\s().-]+$/
+const PHONE_LENGTHS = {
+  '+91': [10, 10], '+1': [10, 10], '+44': [9, 10], '+61': [9, 10],
+  '+971': [9, 9], '+65': [8, 8], '+49': [7, 12], '+33': [9, 9],
+}
+const COUNTRIES = [
+  { code: '+91', label: '🇮🇳 +91 India' },
+  { code: '+1', label: '🇺🇸 +1 United States / Canada' },
+  { code: '+44', label: '🇬🇧 +44 United Kingdom' },
+  { code: '+61', label: '🇦🇺 +61 Australia' },
+  { code: '+971', label: '🇦🇪 +971 UAE' },
+  { code: '+65', label: '🇸🇬 +65 Singapore' },
+  { code: '+49', label: '🇩🇪 +49 Germany' },
+  { code: '+33', label: '🇫🇷 +33 France' },
+]
 
 function validate(v) {
   const e = {}
-  if (v.name.trim().length < 2) e.name = 'Please enter your full name.'
+  if (v.name.trim().length < 2 || !NAME_RE.test(v.name.trim())) e.name = 'Use letters, spaces, hyphens, apostrophes, or periods only.'
   if (!EMAIL_RE.test(v.email.trim())) e.email = 'Please enter a valid email address.'
-  if (!PHONE_RE.test(v.phone.trim())) e.phone = 'Please enter a valid phone number.'
-  if (v.company.trim().length < 2) e.company = 'Please enter your company name.'
+  const phoneDigits = v.phone.replace(/\D/g, '')
+  const internationalDigits = `${v.phoneCode}${v.phone}`.replace(/\D/g, '')
+  const [minPhoneLength, maxPhoneLength] = PHONE_LENGTHS[v.phoneCode] || [Number.POSITIVE_INFINITY, 0]
+  if (!PHONE_LOCAL_RE.test(v.phone.trim()) || phoneDigits.length < minPhoneLength || phoneDigits.length > maxPhoneLength || internationalDigits.length > 15) {
+    e.phone = 'Please enter a valid phone number for the selected country code.'
+  }
+  if (v.company.trim().length < 2 || !COMPANY_RE.test(v.company.trim())) e.company = 'Use company text only; numbers are not allowed.'
   if (!v.service) e.service = 'Please select a service.'
   if (v.message.trim().length < 10) e.message = 'Please tell us a little more (at least 10 characters).'
   return e
 }
 
-const emptyValues = { name: '', email: '', phone: '', company: '', service: '', message: '' }
+const emptyValues = { name: '', email: '', phoneCode: '+91', phone: '', company: '', service: '', message: '' }
 
 const nextSteps = [
   'Share a short brief',
@@ -42,11 +63,13 @@ export default function Contact() {
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState('idle') // idle | submitting | success | error
   const [serverError, setServerError] = useState('')
-  const startedAt = useRef(Date.now())
+  const startedAt = useRef(null)
 
   const setField = (name, value) => {
+    if (startedAt.current === null) startedAt.current = Date.now()
     setValues((prev) => ({ ...prev, [name]: value }))
-    setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
+    const errorField = name === 'phoneCode' ? 'phone' : name
+    setErrors((prev) => (prev[errorField] ? { ...prev, [errorField]: undefined } : prev))
   }
 
   const onChange = (e) => setField(e.target.name, e.target.value)
@@ -67,7 +90,7 @@ export default function Contact() {
         body: JSON.stringify({
           ...values,
           website: e.currentTarget.elements.website.value,
-          elapsedMs: Date.now() - startedAt.current,
+          elapsedMs: startedAt.current ? Date.now() - startedAt.current : 0,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -211,11 +234,24 @@ export default function Contact() {
                 <Field label="Full name" error={errors.name}>
                   <input type="text" name="name" value={values.name} onChange={onChange} maxLength={100} autoComplete="name" placeholder="Alex Rivera" aria-invalid={!!errors.name} className={fieldClass} />
                 </Field>
-                <Field label="Business email" error={errors.email}>
+                <Field label="Email" error={errors.email}>
                   <input type="email" name="email" value={values.email} onChange={onChange} maxLength={254} autoComplete="email" placeholder="alex@company.com" aria-invalid={!!errors.email} className={fieldClass} />
                 </Field>
                 <Field label="Phone" error={errors.phone}>
-                  <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={30} autoComplete="tel" placeholder="+1 555 000 0000" aria-invalid={!!errors.phone} className={fieldClass} />
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <select
+                      name="phoneCode"
+                      value={values.phoneCode}
+                      onChange={onChange}
+                      aria-label="Country calling code"
+                      className={`${fieldClass} !w-full shrink-0 px-2 sm:!w-32`}
+                    >
+                      {COUNTRIES.map(({ code, label }) => (
+                        <option key={code} value={code} className="bg-neutral-900 text-white">{label}</option>
+                      ))}
+                    </select>
+                    <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={20} autoComplete="tel-national" placeholder="555 000 0000" aria-label="Phone number" aria-invalid={!!errors.phone} className={`${fieldClass} !w-full min-w-0 sm:!w-auto sm:flex-1`} />
+                  </div>
                 </Field>
                 <Field label="Company" error={errors.company}>
                   <input type="text" name="company" value={values.company} onChange={onChange} maxLength={120} autoComplete="organization" placeholder="Acme Inc." aria-invalid={!!errors.company} className={fieldClass} />
