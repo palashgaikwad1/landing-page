@@ -237,7 +237,7 @@ export default function Contact() {
                 <Field label="Email" error={errors.email}>
                   <input type="email" name="email" value={values.email} onChange={onChange} maxLength={254} autoComplete="email" placeholder="alex@company.com" aria-invalid={!!errors.email} className={fieldClass} />
                 </Field>
-                <Field label="Phone" error={errors.phone}>
+                <Field label="Phone" className="sm:col-span-2" error={errors.phone}>
                   <div className="flex w-full min-w-0 items-stretch gap-2">
                     <div className="relative w-28 shrink-0">
                       <select
@@ -258,7 +258,7 @@ export default function Contact() {
                     <input type="tel" name="phone" value={values.phone} onChange={onChange} maxLength={20} autoComplete="tel-national" placeholder="555 000 0000" aria-label="Phone number" aria-invalid={!!errors.phone} className={`${fieldClass} !w-0 min-w-0 flex-1`} />
                   </div>
                 </Field>
-                <Field label="Company" error={errors.company}>
+                <Field label="Company" className="sm:col-span-2" error={errors.company}>
                   <input type="text" name="company" value={values.company} onChange={onChange} maxLength={120} autoComplete="organization" placeholder="Acme Inc." aria-invalid={!!errors.company} className={fieldClass} />
                 </Field>
               </div>
